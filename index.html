@@ -16,6 +16,19 @@
 </head>
 <body>
 
+<!-- Symbole, die mehrfach vorkommen -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M16 3.5h4.5V8"/><path d="M4 20L20.5 3.5"/><path d="M20.5 16v4.5H16"/><path d="M14.5 14.5l6 6"/><path d="M4 4l5 5"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M12 4v15"/><path d="M6.5 13.5L12 19l5.5-5.5"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2.5l3 3-3 3"/><path d="M4 11.5v-1a5 5 0 0 1 5-5h11"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 12.5v1a5 5 0 0 1-5 5H4"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5.5v13l10-6.5z" fill="currentColor" stroke="none"/><path d="M18.5 5.5v13"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 5.5v13L9 12z" fill="currentColor" stroke="none"/><path d="M5.5 5.5v13"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16"/><path d="M3.5 7.5L7 4l3.5 3.5"/><path d="M17 20V4"/><path d="M13.5 16.5L17 20l3.5-3.5"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+</svg>
+
 <!-- ============ Hauptansicht ============ -->
 <header class="top">
   <div class="title-row">
@@ -27,9 +40,7 @@
       <button id="helpBtn" class="round-btn" aria-label="Anleitung">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>
       </button>
-      <label for="file" class="round-btn accent" aria-label="Sound hinzufügen">
-        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-      </label>
+      <label for="file" class="round-btn accent" aria-label="Sound hinzufügen"><svg><use href="#i-plus"/></svg></label>
     </div>
   </div>
 
@@ -38,10 +49,17 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input id="search" type="search" placeholder="Suchen" autocomplete="off">
     </div>
-    <div class="segmented" role="tablist">
-      <button class="seg active" data-filter="all">Alle</button>
-      <button class="seg" data-filter="fav">Favoriten</button>
+    <div class="tool-row">
+      <div class="segmented" role="tablist">
+        <button class="seg active" data-filter="all">Alle</button>
+        <button class="seg" data-filter="fav">Favoriten</button>
+      </div>
+      <button id="sortBtn" class="pill-btn"><svg><use href="#i-sort"/></svg><span>Sortieren</span></button>
     </div>
+  </div>
+  <div id="sortBar" class="sort-bar" hidden>
+    <span>Halte <b>≡</b> gedrückt und zieh den Sound nach oben oder unten.</span>
+    <button id="sortDone" class="btn small primary">Fertig</button>
   </div>
 </header>
 
@@ -62,10 +80,7 @@
     </div>
     <h2>Noch keine Sounds</h2>
     <p>Speichere ein TikTok-Video und füge es hier hinzu.<br>SoundVault behält nur den Ton.</p>
-    <label for="file" class="btn primary wide">
-      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-      Ersten Sound hinzufügen
-    </label>
+    <label for="file" class="btn primary wide"><svg><use href="#i-plus"/></svg>Ersten Sound hinzufügen</label>
     <button id="emptyHelp" class="btn link">So funktioniert's</button>
   </section>
 </main>
@@ -83,9 +98,7 @@
     </span>
   </button>
   <button id="miniPlay" class="play-btn" aria-label="Abspielen"></button>
-  <button id="miniNext" class="round-btn ghost mini-next" aria-label="Nächster zufälliger Sound">
-    <svg viewBox="0 0 24 24"><path d="M5 5.5v13l10-6.5z" fill="currentColor" stroke="none"/><path d="M18.5 5.5v13"/></svg>
-  </button>
+  <button id="miniNext" class="round-btn ghost mini-next" aria-label="Nächster Sound"><svg><use href="#i-skip"/></svg></button>
 </div>
 
 <!-- ============ Detail-Blatt ============ -->
@@ -94,7 +107,10 @@
   <div class="grip"></div>
   <div class="sheet-head">
     <span id="sheetArt" class="art"></span>
-    <input id="nameInput" class="name-input" maxlength="80" aria-label="Name">
+    <label class="name-wrap">
+      <input id="nameInput" class="name-input" maxlength="80" aria-label="Name" enterkeyhint="done">
+      <span class="name-hint"><svg><use href="#i-pen"/></svg>Tippen zum Umbenennen</span>
+    </label>
     <button id="favBtn" class="round-btn ghost" aria-label="Favorit">
       <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg>
     </button>
@@ -110,33 +126,16 @@
   </div>
 
   <div class="transport">
-    <button id="shuffleBtn" class="round-btn ghost toggle" aria-label="Danach zufälliger Sound">
-      <svg viewBox="0 0 24 24"><path d="M16 3.5h4.5V8"/><path d="M4 20L20.5 3.5"/><path d="M20.5 16v4.5H16"/><path d="M14.5 14.5l6 6"/><path d="M4 4l5 5"/></svg>
-    </button>
-    <button id="back5" class="round-btn ghost" aria-label="5 Sekunden zurück">
-      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4.5h4.5"/><text x="12" y="15.3" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none">5</text></svg>
-    </button>
+    <button id="prevBtn" class="skip-btn" aria-label="Vorheriger Sound"><svg><use href="#i-back"/></svg></button>
     <button id="bigPlay" class="play-btn big" aria-label="Abspielen"></button>
-    <button id="fwd5" class="round-btn ghost" aria-label="5 Sekunden vor">
-      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v4.5h-4.5"/><text x="12" y="15.3" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none">5</text></svg>
-    </button>
-    <button id="loopBtn" class="round-btn ghost toggle" aria-label="Wiederholen">
-      <svg viewBox="0 0 24 24"><path d="M17 2.5l3 3-3 3"/><path d="M4 11.5v-1a5 5 0 0 1 5-5h11"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 12.5v1a5 5 0 0 1-5 5H4"/></svg>
-    </button>
+    <button id="nextBtn" class="skip-btn" aria-label="Nächster Sound"><svg><use href="#i-skip"/></svg></button>
   </div>
 
-  <div class="speed">
-    <span class="label">Tempo</span>
-    <div class="segmented small">
-      <button class="seg" data-rate="0.8">0.8×</button>
-      <button class="seg active" data-rate="1">1×</button>
-      <button class="seg" data-rate="1.15">1.15×</button>
-      <button class="seg" data-rate="1.3">1.3×</button>
-      <button class="seg" data-rate="1.5">1.5×</button>
-    </div>
-    <button id="pitchBtn" class="round-btn ghost toggle pitch" aria-label="Sped-up-Effekt">
-      <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
-    </button>
+  <p class="mode-label">Wenn der Sound zu Ende ist</p>
+  <div class="mode" role="radiogroup">
+    <button class="mode-opt" data-mode="shuffle" role="radio"><svg><use href="#i-shuffle"/></svg><span>Zufällig</span></button>
+    <button class="mode-opt" data-mode="next" role="radio"><svg><use href="#i-next"/></svg><span>Nächster</span></button>
+    <button class="mode-opt" data-mode="repeat" role="radio"><svg><use href="#i-repeat"/></svg><span>Wiederholen</span></button>
   </div>
 
   <div id="trimBar" class="trim-bar" hidden>
@@ -146,20 +145,13 @@
   </div>
 
   <div class="actions">
-    <button id="shareBtn" class="btn">
-      <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6"/></svg>
-      Teilen
-    </button>
-    <button id="restoreBtn" class="btn" hidden>
-      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4.5h4.5"/></svg>
-      Original
-    </button>
+    <button id="shareBtn" class="btn"><svg><use href="#i-share"/></svg>Teilen</button>
     <button id="deleteBtn" class="btn danger">
       <svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 13h9l1-13"/></svg>
       Löschen
     </button>
   </div>
-  <p class="sheet-hint">Ziehe die Griffe an der Wellenform, um nur einen Teil zu behalten.</p>
+  <p class="sheet-hint">Zum Zuschneiden die gelben Griffe an der Wellenform ziehen.</p>
 </section>
 
 <!-- ============ Anleitung ============ -->
@@ -180,49 +172,33 @@
 
     <h3 id="g-install">Einmalig: App einrichten</h3>
     <ol class="steps">
-      <li>
-        <span class="num">1</span>
-        <div><b>Link in Safari öffnen</b><p>Nur Safari kann Apps zum Home-Bildschirm hinzufügen.</p></div>
-      </li>
-      <li>
-        <span class="num">2</span>
-        <div><b>Auf <span class="kbd"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6"/></svg>Teilen</span> tippen</b><p>Unten in der Leiste von Safari.</p></div>
-      </li>
-      <li>
-        <span class="num">3</span>
-        <div><b>„Zum Home-Bildschirm“ wählen</b><p>Etwas nach unten scrollen, dann auf „Hinzufügen“. Öffne SoundVault ab jetzt immer über das neue Symbol.</p></div>
-      </li>
+      <li><span class="num">1</span><div><b>Link in Safari öffnen</b><p>Nur Safari kann Apps zum Home-Bildschirm hinzufügen.</p></div></li>
+      <li><span class="num">2</span><div><b>Auf <span class="kbd"><svg><use href="#i-share"/></svg>Teilen</span> tippen</b><p>Unten in der Leiste von Safari.</p></div></li>
+      <li><span class="num">3</span><div><b>„Zum Home-Bildschirm“ wählen</b><p>Etwas nach unten scrollen, dann auf „Hinzufügen“. Öffne SoundVault ab jetzt immer über das neue Symbol.</p></div></li>
     </ol>
 
     <h3>Sound speichern</h3>
     <ol class="steps">
-      <li>
-        <span class="num">1</span>
-        <div><b>In TikTok auf <span class="kbd">Teilen</span> tippen</b><p>Der Pfeil rechts am Video.</p></div>
-      </li>
-      <li>
-        <span class="num">2</span>
-        <div><b><span class="kbd"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>Video speichern</span> wählen</b><p>Das Video landet in deiner Fotos-App.</p></div>
-      </li>
-      <li>
-        <span class="num">3</span>
-        <div><b>Hier auf <span class="kbd accent"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span> tippen</b><p>„Fotomediathek“ wählen und das Video antippen. Fertig: Der Ton ist gespeichert.</p></div>
-      </li>
+      <li><span class="num">1</span><div><b>In TikTok auf <span class="kbd">Teilen</span> tippen</b><p>Der Pfeil rechts am Video.</p></div></li>
+      <li><span class="num">2</span><div><b><span class="kbd"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>Video speichern</span> wählen</b><p>Das Video landet in deiner Fotos-App.</p></div></li>
+      <li><span class="num">3</span><div><b>Hier auf <span class="kbd accent"><svg><use href="#i-plus"/></svg></span> tippen</b><p>„Fotomediathek“ wählen und das Video antippen. Fertig: Der Ton ist gespeichert, ohne den TikTok-Abspann am Ende.</p></div></li>
     </ol>
     <div class="note">
       <b>Speichern gesperrt?</b> Manche Creator erlauben keinen Download. Dann eine <b>Bildschirmaufnahme</b> machen (im Kontrollzentrum, Mikrofon aus) und die auswählen.
     </div>
 
+    <h3>Abspielen</h3>
+    <ul class="tips">
+      <li><span class="tip-ico"><svg><use href="#i-shuffle"/></svg></span><div><b>Was danach kommt</b><p>Im Sound unter „Wenn der Sound zu Ende ist“ wählen: <b>Zufällig</b>, <b>Nächster</b> (der Sound darunter) oder <b>Wiederholen</b>.</p></div></li>
+      <li><span class="tip-ico"><svg><use href="#i-skip"/></svg></span><div><b>Springen</b><p>Mit <b>⏭</b> zum nächsten Sound, mit <b>⏮</b> zurück. Geht auch unten im Mini-Player.</p></div></li>
+      <li><span class="tip-ico"><svg><use href="#i-sort"/></svg></span><div><b>Sortieren</b><p>Oben auf „Sortieren“ tippen, dann die Sounds am <b>≡</b> nach oben oder unten ziehen.</p></div></li>
+      <li><span class="tip-ico"><svg><use href="#i-pen"/></svg></span><div><b>Umbenennen</b><p>Sound über <b>•••</b> öffnen und oben auf den Namen tippen.</p></div></li>
+    </ul>
+
     <h3>Speicher sparen</h3>
     <ol class="steps">
-      <li>
-        <span class="num">1</span>
-        <div><b>Video in Fotos löschen</b><p>SoundVault braucht es nicht mehr. Die App behält nur den Ton, etwa 0,5 MB pro 30 Sekunden.</p></div>
-      </li>
-      <li>
-        <span class="num">2</span>
-        <div><b>„Zuletzt gelöscht“ leeren</b><p>Fotos → Alben → ganz unten. Sonst liegt das Video dort noch 30 Tage.</p></div>
-      </li>
+      <li><span class="num">1</span><div><b>Video in Fotos löschen</b><p>SoundVault braucht es nicht mehr. Die App behält nur den Ton, etwa 0,5 MB pro 30 Sekunden.</p></div></li>
+      <li><span class="num">2</span><div><b>„Zuletzt gelöscht“ leeren</b><p>Fotos → Alben → ganz unten. Sonst liegt das Video dort noch 30 Tage.</p></div></li>
     </ol>
     <details class="more">
       <summary>Schneller: Video per Kurzbefehl löschen</summary>
@@ -238,18 +214,13 @@
 
     <h3>Gut zu wissen</h3>
     <ul class="tips">
-      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M4 12h10"/><path d="M18 8v8"/><path d="M14 8l4 4-4 4"/></svg></span><div><b>Ohne TikTok-Abspann</b><p>Die letzten 4 Sekunden (das TikTok-Ende mit Jingle) werden automatisch abgeschnitten. Fehlt mal was, holt „Original“ alles zurück.</p></div></li>
-      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16"/><path d="M6 12h12"/></svg></span><div><b>Zuschneiden</b><p>Im Sound die gelben Griffe an der Wellenform ziehen. Das Original bleibt gesichert.</p></div></li>
-      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M16 3.5h4.5V8"/><path d="M4 20L20.5 3.5"/><path d="M20.5 16v4.5H16"/><path d="M14.5 14.5l6 6"/><path d="M4 4l5 5"/></svg></span><div><b>Zufallswiedergabe</b><p>Ist ein Sound zu Ende, läuft automatisch ein zufälliger nächster. Ein- und ausschalten im Sound über das Kreuzpfeil-Symbol, mit ⏭ unten direkt weiter.</p></div></li>
-      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><div><b>Sped-up</b><p>Tempo wählen und das Noten-Symbol daneben antippen: Dann wird der Song auch höher.</p></div></li>
-      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6"/></svg></span><div><b>Sichern</b><p>Mit „Teilen“ legst du einen Sound als Datei in der Dateien-App ab. Gut als Backup.</p></div></li>
+      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M4 12h10"/><path d="M18 8v8"/><path d="M14 8l4 4-4 4"/></svg></span><div><b>Ohne TikTok-Abspann</b><p>Die letzten 4 Sekunden (das TikTok-Ende mit Jingle) werden automatisch abgeschnitten.</p></div></li>
+      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16"/><path d="M6 12h12"/></svg></span><div><b>Zuschneiden</b><p>Im Sound die gelben Griffe an der Wellenform ziehen und „Zuschneiden“ tippen.</p></div></li>
+      <li><span class="tip-ico"><svg><use href="#i-share"/></svg></span><div><b>Sichern</b><p>Mit „Teilen“ legst du einen Sound als Datei in der Dateien-App ab. Gut als Backup.</p></div></li>
       <li><span class="tip-ico"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><div><b>Privat</b><p>Deine Sounds liegen nur auf deinem iPhone. Niemand sonst sieht sie.</p></div></li>
     </ul>
 
-    <label for="file" class="btn primary wide">
-      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-      Jetzt Sound hinzufügen
-    </label>
+    <label for="file" class="btn primary wide"><svg><use href="#i-plus"/></svg>Jetzt Sound hinzufügen</label>
     <p id="version" class="version"></p>
   </div>
 </section>

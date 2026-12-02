@@ -127,12 +127,18 @@ const state = {
   query: '',
   currentId: null,   // was gerade im Player geladen ist
   sheetId: null,     // was im Detail-Blatt offen ist
-  loop: false,
-  rate: 1,
-  pitch: false,      // true = Tonhöhe ändert sich mit dem Tempo (Sped-up-Effekt)
   sel: null,         // {start, end} in Sekunden, Auswahl zum Zuschneiden
-  shuffle: (() => { try { return localStorage.getItem('soundkiste-shuffle') !== '0'; } catch (e) { return true; } })(),
+  // Was nach dem Ende passiert: 'shuffle' (zufällig), 'next' (Sound darunter), 'repeat'
+  mode: (() => {
+    try {
+      const m = localStorage.getItem('soundkiste-mode');
+      if (m) return m;
+      return localStorage.getItem('soundkiste-shuffle') === '0' ? 'next' : 'shuffle';
+    } catch (e) { return 'shuffle'; }
+  })(),
   recent: [],        // zuletzt gespielte IDs, damit sich nichts zu schnell wiederholt
+  history: [],       // für „Zurück“ im Zufallsmodus
+  sorting: false,    // Sortier-Modus in der Liste
 };
 const audio = $('audio');
 let currentUrl = null;
@@ -163,7 +169,7 @@ function busy(on, text) {
 // Beim Speichern hängt TikTok ans Video einen Abspann mit eigenem Jingle an.
 // Deshalb werden die letzten Sekunden jedes Sounds abgeschnitten.
 const OUTRO_SEC = 4;
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 async function cutOutro(blob, buf) {
   if (buf.duration <= OUTRO_SEC + 1) return null; // zu kurz, nichts abschneiden
   const end = buf.duration - OUTRO_SEC;
@@ -230,12 +236,13 @@ async function importFiles(files) {
       }
       if (buf) {
         const c = await cutOutro(blob, buf);
-        if (c) { orig = blob; blob = c.blob; peaks = c.peaks; duration = c.duration; }
+        if (c) { blob = c.blob; peaks = c.peaks; duration = c.duration; }
       }
-      await dbPutFile({ id, blob, orig });
+      await dbPutFile({ id, blob, orig: null });
+      const top = state.sounds.reduce((m, x) => Math.min(m, x.order ?? 0), 0);
       const meta = {
         id, name, created: Date.now(), duration, peaks, fav: false,
-        trimmed: !!orig, outroCut: true, size: blob.size + (orig ? orig.size : 0),
+        outroCut: true, origCleaned: true, size: blob.size, order: top - 1,
       };
       await dbPutMeta(meta);
       state.sounds.unshift(meta);
@@ -279,6 +286,8 @@ const MORE = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle c
 function esc(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+const HANDLE = '<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
+const sortSounds = () => state.sounds.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 const fmtDate = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
 function render() {
   const q = state.query.trim().toLowerCase();
@@ -287,13 +296,15 @@ function render() {
   const playing = !audio.paused;
   $('list').innerHTML = list.map((s) => {
     const cur = s.id === state.currentId;
-    return `<li class="item${cur ? ' current' : ''}" data-id="${s.id}" data-act="play">
+    return `<li class="item${cur ? ' current' : ''}" data-id="${s.id}" data-act="${state.sorting ? 'none' : 'play'}">
       <span class="art${cur && playing ? ' playing' : ''}" style="${artStyle(s)}">${EQ}</span>
       <div class="item-main">
         <div class="item-name">${esc(s.name)}</div>
         <div class="item-meta">${s.fav ? STAR : ''}<span>${fmt(s.duration)} · ${fmtDate(s.created)}</span></div>
       </div>
-      <button class="item-more" data-act="open" aria-label="Details">${MORE}</button>
+      ${state.sorting
+        ? `<span class="item-handle" data-act="none" aria-label="Verschieben">${HANDLE}</span>`
+        : `<button class="item-more" data-act="open" aria-label="Details">${MORE}</button>`}
     </li>`;
   }).join('');
   const total = state.sounds.length;
@@ -302,7 +313,9 @@ function render() {
     ? `${total} Sound${total === 1 ? '' : 's'} · ${fmtSize(bytes)}`
     : 'Deine Sounds, genau wie auf TikTok';
   $('empty').hidden = total > 0;
-  $('tools').hidden = total === 0;
+  $('tools').hidden = total === 0 || state.sorting;
+  $('sortBar').hidden = !state.sorting;
+  $('list').classList.toggle('sorting', state.sorting);
   if (total && !list.length) {
     $('list').innerHTML = `<li class="list-msg">${state.filter === 'fav' ? 'Noch keine Favoriten.<br>Öffne einen Sound und tippe auf den Stern.' : 'Nichts gefunden.'}</li>`;
   }
@@ -314,6 +327,7 @@ $('list').addEventListener('click', (e) => {
   const li = e.target.closest('.item');
   if (!el || !li) return;
   const id = li.dataset.id;
+  if (state.sorting || el.dataset.act === 'none') return;
   if (el.dataset.act === 'open') openSheet(id);
   else togglePlay(id);
 });
@@ -343,7 +357,6 @@ async function load(id) {
   state.currentId = id;
   state.recent = state.recent.filter((x) => x !== id).concat(id).slice(-20);
   audio.src = currentUrl;
-  applyRate();
   const s = byId(id);
   if ('mediaSession' in navigator && s) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -364,24 +377,15 @@ function togglePlay(id = state.currentId) {
   if (id === state.currentId && !audio.paused) audio.pause();
   else play(id);
 }
-function applyRate() {
-  audio.playbackRate = state.rate;
-  audio.defaultPlaybackRate = state.rate;
-  const keep = !state.pitch;
-  if ('preservesPitch' in audio) audio.preservesPitch = keep;
-  if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = keep;
-  if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = keep;
-}
 audio.addEventListener('play', () => { render(); renderSheetControls(); tick(); });
 audio.addEventListener('pause', () => { render(); renderSheetControls(); });
 audio.addEventListener('ended', () => {
-  if (state.loop) { audio.currentTime = state.sel ? state.sel.start : 0; audio.play(); }
-  else if (state.shuffle && pickRandom()) playNext();
-  else { audio.currentTime = 0; render(); renderSheetControls(); drawAll(); }
+  if (state.mode === 'repeat') { audio.currentTime = state.sel ? state.sel.start : 0; audio.play(); }
+  else nextSound(true);
 });
 
-/* ---------- Zufallswiedergabe ---------- */
-// Wählt zufällig aus der gerade sichtbaren Liste (Suche/Favoriten zählen mit).
+/* ---------- Weiter / Zurück ---------- */
+// Die Auswahl richtet sich nach der gerade sichtbaren Liste (Suche/Favoriten zählen mit).
 function visibleSounds() {
   const q = state.query.trim().toLowerCase();
   return state.sounds.filter((s) => (state.filter === 'all' || s.fav) && (!q || s.name.toLowerCase().includes(q)));
@@ -399,21 +403,52 @@ function pickRandom() {
   const from = fresh.length ? fresh : pool;
   return from[Math.floor(Math.random() * from.length)];
 }
-async function playNext() {
-  const next = pickRandom();
-  if (!next) { toast('Nur ein Sound in der Liste'); return; }
+function neighbor(step) {
+  let list = visibleSounds();
+  if (!list.some((s) => s.id === state.currentId)) list = state.sounds;
+  if (!list.length) return null;
+  const i = list.findIndex((s) => s.id === state.currentId);
+  return list[(i + step + list.length) % list.length];
+}
+async function switchTo(id, { back = false } = {}) {
+  if (!id) return;
+  if (!back && state.currentId && state.currentId !== id) state.history = state.history.concat(state.currentId).slice(-50);
   const sheetWasCurrent = state.sheetId && state.sheetId === state.currentId;
-  if (sheetWasCurrent) { state.sheetId = next.id; state.sel = null; }
-  await load(next.id);
+  if (sheetWasCurrent) { state.sheetId = id; state.sel = null; }
+  await load(id);
   audio.currentTime = 0;
   try { await audio.play(); } catch (e) { console.warn(e); }
   if (sheetWasCurrent) { renderSheetHead(); renderSheetControls(); drawAll(); }
   render();
 }
+async function nextSound(auto = false) {
+  if (!state.currentId) return;
+  const target = state.mode === 'shuffle' ? pickRandom() : neighbor(1);
+  if (!target || target.id === state.currentId) {
+    if (auto) { audio.currentTime = 0; render(); renderSheetControls(); drawAll(); }
+    else { audio.currentTime = 0; audio.play(); }
+    return;
+  }
+  await switchTo(target.id);
+}
+async function prevSound() {
+  if (!state.currentId) return;
+  if (audio.currentTime > 3) { audio.currentTime = 0; drawAll(); return; }
+  if (state.mode === 'shuffle') {
+    while (state.history.length) {
+      const id = state.history.pop();
+      if (byId(id)) return switchTo(id, { back: true });
+    }
+  }
+  const target = neighbor(-1);
+  if (target && target.id !== state.currentId) await switchTo(target.id, { back: true });
+  else { audio.currentTime = 0; drawAll(); }
+}
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('play', () => togglePlay());
   navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-  try { navigator.mediaSession.setActionHandler('nexttrack', () => playNext()); } catch (e) {}
+  try { navigator.mediaSession.setActionHandler('nexttrack', () => nextSound()); } catch (e) {}
+  try { navigator.mediaSession.setActionHandler('previoustrack', () => prevSound()); } catch (e) {}
 }
 // iOS: Ton auch bei Lautlos-Schalter abspielen
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
@@ -425,7 +460,7 @@ function tick() {
   ticking = true;
   const step = () => {
     if (state.sheetId === state.currentId && state.sel && audio.currentTime >= state.sel.end) {
-      if (state.loop) audio.currentTime = state.sel.start;
+      if (state.mode === 'repeat') audio.currentTime = state.sel.start;
       else { audio.pause(); audio.currentTime = state.sel.start; }
     }
     drawAll();
@@ -483,18 +518,17 @@ function renderSheetHead() {
   if (document.activeElement !== $('nameInput')) $('nameInput').value = s.name;
   $('favBtn').classList.toggle('on', s.fav);
   setArt($('sheetArt'), s, s.id === state.currentId && !audio.paused);
-  $('restoreBtn').hidden = !s.trimmed;
   $('tDur').textContent = fmt(s.duration);
 }
 function renderSheetControls() {
   const playingHere = state.sheetId && state.sheetId === state.currentId && !audio.paused;
   $('bigPlay').innerHTML = playingHere ? ICON_PAUSE : ICON_PLAY;
   if (state.sheetId) $('sheetArt').classList.toggle('playing', !!playingHere);
-  $('loopBtn').classList.toggle('on', state.loop);
-  $('shuffleBtn').classList.toggle('on', state.shuffle);
-  $('pitchBtn').classList.toggle('on', state.pitch);
-  document.querySelectorAll('.speed .seg').forEach((c) =>
-    c.classList.toggle('active', parseFloat(c.dataset.rate) === state.rate));
+  document.querySelectorAll('.mode-opt').forEach((b) => {
+    const on = b.dataset.mode === state.mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
   const s = byId(state.sheetId);
   const selActive = !!(state.sel && s);
   $('trimBar').hidden = !selActive;
@@ -503,23 +537,14 @@ function renderSheetControls() {
 
 $('backdrop').addEventListener('click', closeSheet);
 $('bigPlay').addEventListener('click', () => togglePlay(state.sheetId));
-$('shuffleBtn').addEventListener('click', () => {
-  state.shuffle = !state.shuffle;
-  try { localStorage.setItem('soundkiste-shuffle', state.shuffle ? '1' : '0'); } catch (e) {}
+document.querySelectorAll('.mode-opt').forEach((b) => b.addEventListener('click', () => {
+  state.mode = b.dataset.mode;
+  try { localStorage.setItem('soundkiste-mode', state.mode); } catch (e) {}
   renderSheetControls();
-  toast(state.shuffle ? 'Danach: zufälliger Sound' : 'Zufallswiedergabe aus', 1400);
-});
-$('miniNext').addEventListener('click', () => playNext());
-$('loopBtn').addEventListener('click', () => { state.loop = !state.loop; renderSheetControls(); toast(state.loop ? 'Wiederholen an' : 'Wiederholen aus', 1200); });
-$('pitchBtn').addEventListener('click', () => {
-  state.pitch = !state.pitch; applyRate(); renderSheetControls();
-  toast(state.pitch ? 'Sped-up-Effekt: Tonhöhe geht mit' : 'Tonhöhe bleibt gleich', 1600);
-});
-document.querySelectorAll('.speed .seg').forEach((c) => c.addEventListener('click', () => {
-  state.rate = parseFloat(c.dataset.rate); applyRate(); renderSheetControls();
 }));
-$('back5').addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 5); drawAll(); });
-$('fwd5').addEventListener('click', () => { audio.currentTime = Math.min((audio.duration || 0) - 0.05, audio.currentTime + 5); drawAll(); });
+$('nextBtn').addEventListener('click', () => nextSound());
+$('prevBtn').addEventListener('click', () => prevSound());
+$('miniNext').addEventListener('click', () => nextSound());
 $('favBtn').addEventListener('click', () => toggleFav(state.sheetId));
 
 $('nameInput').addEventListener('change', async (e) => {
@@ -700,42 +725,17 @@ $('trimApply').addEventListener('click', async () => {
       blob = encodeWav(full, a, b);
       buf = await decode(await blob.arrayBuffer());
     }
-    await dbPutFile({ id: s.id, blob, orig: f.orig || f.blob });
+    await dbPutFile({ id: s.id, blob, orig: null });
     s.peaks = computePeaks(buf);
     s.duration = buf.duration;
-    s.size = blob.size + (f.orig || f.blob).size;
-    s.trimmed = true;
+    s.size = blob.size;
     await dbPutMeta(s);
     state.sel = null;
     await reloadCurrent(s.id);
-    toast('Zugeschnitten ✓ (Original bleibt gesichert)');
+    toast('Zugeschnitten ✓');
   } catch (e) {
     console.error(e);
     toast('Zuschneiden ging bei dieser Datei nicht', 3000);
-  }
-  busy(false);
-});
-
-$('restoreBtn').addEventListener('click', async () => {
-  const s = byId(state.sheetId);
-  if (!s) return;
-  busy(true, 'Original wird geladen …');
-  try {
-    const f = await dbGetFile(s.id);
-    if (!f.orig) throw new Error('kein Original');
-    const buf = await decode(await f.orig.arrayBuffer());
-    await dbPutFile({ id: s.id, blob: f.orig, orig: null });
-    s.peaks = computePeaks(buf);
-    s.duration = buf.duration;
-    s.size = f.orig.size;
-    s.trimmed = false;
-    await dbPutMeta(s);
-    state.sel = null;
-    await reloadCurrent(s.id);
-    toast('Original wiederhergestellt ✓');
-  } catch (e) {
-    console.error(e);
-    toast('Original nicht gefunden', 3000);
   }
   busy(false);
 });
@@ -751,6 +751,61 @@ async function reloadCurrent(id) {
 }
 
 addEventListener('resize', () => drawAll());
+
+/* ---------- Sortieren ---------- */
+function setSorting(on) {
+  state.sorting = on;
+  if (on) {
+    // beim Sortieren immer die ganze Liste zeigen
+    state.filter = 'all'; state.query = ''; $('search').value = '';
+    document.querySelectorAll('.tools .seg').forEach((x) => x.classList.toggle('active', x.dataset.filter === 'all'));
+  }
+  render();
+}
+$('sortBtn').addEventListener('click', () => setSorting(true));
+$('sortDone').addEventListener('click', () => setSorting(false));
+
+let rowDrag = null;
+$('list').addEventListener('pointerdown', (e) => {
+  const handle = e.target.closest('.item-handle');
+  if (!state.sorting || !handle) return;
+  e.preventDefault();
+  const li = handle.closest('.item');
+  try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+  rowDrag = { li, startY: e.clientY };
+  li.classList.add('dragging');
+  if (navigator.vibrate) navigator.vibrate(10);
+});
+$('list').addEventListener('pointermove', (e) => {
+  if (!rowDrag) return;
+  const { li } = rowDrag;
+  const list = $('list');
+  // Nachbarn tauschen, sobald die Mitte überschritten ist
+  const prev = li.previousElementSibling, next = li.nextElementSibling;
+  const before = li.offsetTop;
+  if (prev && e.clientY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) list.insertBefore(li, prev);
+  else if (next && e.clientY > next.getBoundingClientRect().top + next.offsetHeight / 2) list.insertBefore(next, li);
+  rowDrag.startY += li.offsetTop - before;
+  li.style.transform = `translateY(${e.clientY - rowDrag.startY}px)`;
+  // am Rand mitscrollen
+  if (e.clientY < 140) scrollBy(0, -10);
+  else if (e.clientY > innerHeight - 120) scrollBy(0, 10);
+});
+async function endRowDrag() {
+  if (!rowDrag) return;
+  const { li } = rowDrag;
+  rowDrag = null;
+  li.classList.remove('dragging');
+  li.style.transform = '';
+  const ids = [...$('list').querySelectorAll('.item')].map((x) => x.dataset.id);
+  for (let i = 0; i < ids.length; i++) {
+    const s = byId(ids[i]);
+    if (s && s.order !== i) { s.order = i; await dbPutMeta(s); }
+  }
+  sortSounds();
+}
+$('list').addEventListener('pointerup', endRowDrag);
+$('list').addEventListener('pointercancel', endRowDrag);
 
 /* ---------- Anleitung ---------- */
 function openGuide(anchor) {
@@ -788,8 +843,8 @@ async function cutOutroOfOldSounds() {
         const buf = await decode(await f.blob.arrayBuffer());
         const c = await cutOutro(f.blob, buf);
         if (c) {
-          await dbPutFile({ id: s.id, blob: c.blob, orig: f.blob });
-          Object.assign(s, { peaks: c.peaks, duration: c.duration, trimmed: true, size: c.blob.size + f.blob.size });
+          await dbPutFile({ id: s.id, blob: c.blob, orig: null });
+          Object.assign(s, { peaks: c.peaks, duration: c.duration, trimmed: true, size: c.blob.size });
           n++;
         }
       }
@@ -805,12 +860,19 @@ async function cutOutroOfOldSounds() {
 (async function init() {
   try {
     state.sounds = (await dbAll()).sort((a, b) => b.created - a.created);
+    // Reihenfolge: ältere Daten ohne 'order' bekommen die bisherige Sortierung (neueste oben)
+    if (state.sounds.some((s) => s.order == null)) {
+      for (let i = 0; i < state.sounds.length; i++) { state.sounds[i].order = i; await dbPutMeta(state.sounds[i]); }
+    }
+    sortSounds();
+    // Gesicherte Original-Kopien gibt es nicht mehr: Speicher freigeben
     for (const s of state.sounds) {
-      if (s.size == null) {
-        const f = await dbGetFile(s.id);
-        s.size = f ? f.blob.size + (f.orig ? f.orig.size : 0) : 0;
-        await dbPutMeta(s);
-      }
+      if (s.origCleaned) continue;
+      const f = await dbGetFile(s.id);
+      if (f && f.orig) await dbPutFile({ id: s.id, blob: f.blob, orig: null });
+      s.size = f ? f.blob.size : 0;
+      s.origCleaned = true;
+      await dbPutMeta(s);
     }
   } catch (e) {
     console.error(e);
