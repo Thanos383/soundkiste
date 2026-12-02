@@ -141,6 +141,7 @@ const fmt = (s) => {
   const r = Math.floor(s % 60);
   return m + ':' + String(r).padStart(2, '0');
 };
+const fmtSize = (b) => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 1e6).toFixed(1).replace('.', ',') + ' MB';
 const byId = (id) => state.sounds.find((s) => s.id === id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -181,11 +182,24 @@ async function importFiles(files) {
       const name = niceName(file, files.length > 1 ? i : 0);
       let blob, peaks = null, duration = 0;
       try {
-        const buf = await decode(await file.arrayBuffer());
-        if (!buf.length) throw new Error('leer');
-        peaks = computePeaks(buf);
-        duration = buf.duration;
-        blob = encodeWav(buf);
+        const ab = await file.arrayBuffer();
+        // 1. Versuch: Original-Tonspur 1:1 übernehmen (klein, bitgenau)
+        try {
+          const r = Remux.extractAac(ab);
+          const buf = await decode(await r.blob.arrayBuffer());
+          if (!buf.length) throw new Error('leer');
+          peaks = computePeaks(buf);
+          duration = buf.duration;
+          blob = r.blob;
+        } catch (e) {
+          // 2. Versuch: Ton dekodieren und als WAV speichern
+          console.warn('Remux ging nicht, nehme WAV', e);
+          const buf = await decode(ab);
+          if (!buf.length) throw new Error('leer');
+          peaks = computePeaks(buf);
+          duration = buf.duration;
+          blob = encodeWav(buf);
+        }
       } catch (e) {
         // Kann der Browser die Datei nicht zerlegen, wird sie unverändert behalten.
         console.warn('Dekodieren fehlgeschlagen, speichere Original', e);
@@ -195,7 +209,7 @@ async function importFiles(files) {
         if (!duration) throw new Error('Datei hat keinen Ton');
       }
       await dbPutFile({ id, blob, orig: null });
-      const meta = { id, name, created: Date.now(), duration, peaks, fav: false, trimmed: false };
+      const meta = { id, name, created: Date.now(), duration, peaks, fav: false, trimmed: false, size: blob.size };
       await dbPutMeta(meta);
       state.sounds.unshift(meta);
       ok++; lastId = id;
@@ -206,8 +220,8 @@ async function importFiles(files) {
   }
   busy(false);
   render();
-  if (ok === 1) { toast('Sound gespeichert ✓'); openSheet(lastId); }
-  else if (ok > 1) toast(`${ok} Sounds gespeichert ✓`);
+  if (ok === 1) { toast('Gespeichert ✓ Das Video in Fotos kannst du jetzt löschen.', 3500); openSheet(lastId); }
+  else if (ok > 1) toast(`${ok} Sounds gespeichert ✓ Die Videos kannst du jetzt löschen.`, 3500);
 }
 
 $('file').addEventListener('change', (e) => {
@@ -247,7 +261,8 @@ function render() {
     </li>`;
   }).join('');
   const total = state.sounds.length;
-  $('count').textContent = total ? `${total} Sound${total === 1 ? '' : 's'}` : '';
+  const bytes = state.sounds.reduce((a, s) => a + (s.size || 0), 0);
+  $('count').textContent = total ? `${total} Sound${total === 1 ? '' : 's'} · ${fmtSize(bytes)}` : '';
   $('empty').hidden = total > 0;
   if (total && !list.length) {
     $('list').innerHTML = `<li class="empty"><p>${state.filter === 'fav' ? 'Noch keine Favoriten. Tippe auf ☆ bei einem Sound.' : 'Nichts gefunden.'}</p></li>`;
@@ -461,7 +476,7 @@ $('shareBtn').addEventListener('click', async () => {
   const s = byId(state.sheetId);
   if (!s) return;
   const f = await dbGetFile(s.id);
-  const ext = f.blob.type === 'audio/wav' ? 'wav' : (f.blob.type.split('/')[1] || 'm4a').replace('quicktime', 'mov');
+  const ext = { 'audio/wav': 'wav', 'audio/mp4': 'm4a', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/x-m4a': 'm4a' }[f.blob.type] || 'm4a';
   const safe = s.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Sound';
   const file = new File([f.blob], `${safe}.${ext}`, { type: f.blob.type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -595,13 +610,25 @@ $('trimApply').addEventListener('click', async () => {
   busy(true, 'Wird zugeschnitten …');
   try {
     const f = await dbGetFile(s.id);
-    const buf = await decode(await f.blob.arrayBuffer());
-    const a = Math.floor(state.sel.start * buf.sampleRate);
-    const b = Math.min(buf.length, Math.ceil(state.sel.end * buf.sampleRate));
-    const blob = encodeWav(buf, a, b);
+    let blob = null, buf = null;
+    if (f.blob.type === 'audio/mp4') {
+      // AAC direkt schneiden, ohne Neukodierung
+      try {
+        blob = Remux.extractAac(await f.blob.arrayBuffer(), state.sel.start, state.sel.end).blob;
+        buf = await decode(await blob.arrayBuffer());
+      } catch (e) { console.warn('AAC-Schnitt ging nicht, nehme WAV', e); blob = null; }
+    }
+    if (!blob) {
+      const full = await decode(await f.blob.arrayBuffer());
+      const a = Math.floor(state.sel.start * full.sampleRate);
+      const b = Math.min(full.length, Math.ceil(state.sel.end * full.sampleRate));
+      blob = encodeWav(full, a, b);
+      buf = await decode(await blob.arrayBuffer());
+    }
     await dbPutFile({ id: s.id, blob, orig: f.orig || f.blob });
-    s.peaks = computePeaks(buf, a, b);
-    s.duration = (b - a) / buf.sampleRate;
+    s.peaks = computePeaks(buf);
+    s.duration = buf.duration;
+    s.size = blob.size + (f.orig || f.blob).size;
     s.trimmed = true;
     await dbPutMeta(s);
     state.sel = null;
@@ -625,6 +652,7 @@ $('restoreBtn').addEventListener('click', async () => {
     await dbPutFile({ id: s.id, blob: f.orig, orig: null });
     s.peaks = computePeaks(buf);
     s.duration = buf.duration;
+    s.size = f.orig.size;
     s.trimmed = false;
     await dbPutMeta(s);
     state.sel = null;
@@ -653,6 +681,13 @@ addEventListener('resize', () => drawAll());
 (async function init() {
   try {
     state.sounds = (await dbAll()).sort((a, b) => b.created - a.created);
+    for (const s of state.sounds) {
+      if (s.size == null) {
+        const f = await dbGetFile(s.id);
+        s.size = f ? f.blob.size + (f.orig ? f.orig.size : 0) : 0;
+        await dbPutMeta(s);
+      }
+    }
   } catch (e) {
     console.error(e);
     toast('Speicher nicht verfügbar. Privates Surfen aus?', 4000);
