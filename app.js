@@ -131,6 +131,8 @@ const state = {
   rate: 1,
   pitch: false,      // true = Tonhöhe ändert sich mit dem Tempo (Sped-up-Effekt)
   sel: null,         // {start, end} in Sekunden, Auswahl zum Zuschneiden
+  shuffle: (() => { try { return localStorage.getItem('soundkiste-shuffle') !== '0'; } catch (e) { return true; } })(),
+  recent: [],        // zuletzt gespielte IDs, damit sich nichts zu schnell wiederholt
 };
 const audio = $('audio');
 let currentUrl = null;
@@ -314,6 +316,7 @@ async function load(id) {
   if (currentUrl) URL.revokeObjectURL(currentUrl);
   currentUrl = URL.createObjectURL(f.blob);
   state.currentId = id;
+  state.recent = state.recent.filter((x) => x !== id).concat(id).slice(-20);
   audio.src = currentUrl;
   applyRate();
   const s = byId(id);
@@ -348,11 +351,44 @@ audio.addEventListener('play', () => { render(); renderSheetControls(); tick(); 
 audio.addEventListener('pause', () => { render(); renderSheetControls(); });
 audio.addEventListener('ended', () => {
   if (state.loop) { audio.currentTime = state.sel ? state.sel.start : 0; audio.play(); }
+  else if (state.shuffle && pickRandom()) playNext();
   else { audio.currentTime = 0; render(); renderSheetControls(); drawAll(); }
 });
+
+/* ---------- Zufallswiedergabe ---------- */
+// Wählt zufällig aus der gerade sichtbaren Liste (Suche/Favoriten zählen mit).
+function visibleSounds() {
+  const q = state.query.trim().toLowerCase();
+  return state.sounds.filter((s) => (state.filter === 'all' || s.fav) && (!q || s.name.toLowerCase().includes(q)));
+}
+function pickRandom() {
+  let pool = visibleSounds();
+  if (pool.length < 2) pool = state.sounds;
+  pool = pool.filter((s) => s.id !== state.currentId);
+  if (!pool.length) return null;
+  // zuletzt gehörte Sounds meiden, solange es Alternativen gibt
+  const past = state.recent.filter((x) => x !== state.currentId);
+  const keep = Math.min(past.length, Math.floor(pool.length / 2));
+  const avoid = new Set(keep ? past.slice(-keep) : []);
+  const fresh = pool.filter((s) => !avoid.has(s.id));
+  const from = fresh.length ? fresh : pool;
+  return from[Math.floor(Math.random() * from.length)];
+}
+async function playNext() {
+  const next = pickRandom();
+  if (!next) { toast('Nur ein Sound in der Liste'); return; }
+  const sheetWasCurrent = state.sheetId && state.sheetId === state.currentId;
+  if (sheetWasCurrent) { state.sheetId = next.id; state.sel = null; }
+  await load(next.id);
+  audio.currentTime = 0;
+  try { await audio.play(); } catch (e) { console.warn(e); }
+  if (sheetWasCurrent) { renderSheetHead(); renderSheetControls(); drawAll(); }
+  render();
+}
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('play', () => togglePlay());
   navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+  try { navigator.mediaSession.setActionHandler('nexttrack', () => playNext()); } catch (e) {}
 }
 // iOS: Ton auch bei Lautlos-Schalter abspielen
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
@@ -430,6 +466,7 @@ function renderSheetControls() {
   $('bigPlay').innerHTML = playingHere ? ICON_PAUSE : ICON_PLAY;
   if (state.sheetId) $('sheetArt').classList.toggle('playing', !!playingHere);
   $('loopBtn').classList.toggle('on', state.loop);
+  $('shuffleBtn').classList.toggle('on', state.shuffle);
   $('pitchBtn').classList.toggle('on', state.pitch);
   document.querySelectorAll('.speed .seg').forEach((c) =>
     c.classList.toggle('active', parseFloat(c.dataset.rate) === state.rate));
@@ -441,6 +478,13 @@ function renderSheetControls() {
 
 $('backdrop').addEventListener('click', closeSheet);
 $('bigPlay').addEventListener('click', () => togglePlay(state.sheetId));
+$('shuffleBtn').addEventListener('click', () => {
+  state.shuffle = !state.shuffle;
+  try { localStorage.setItem('soundkiste-shuffle', state.shuffle ? '1' : '0'); } catch (e) {}
+  renderSheetControls();
+  toast(state.shuffle ? 'Danach: zufälliger Sound' : 'Zufallswiedergabe aus', 1400);
+});
+$('miniNext').addEventListener('click', () => playNext());
 $('loopBtn').addEventListener('click', () => { state.loop = !state.loop; renderSheetControls(); toast(state.loop ? 'Wiederholen an' : 'Wiederholen aus', 1200); });
 $('pitchBtn').addEventListener('click', () => {
   state.pitch = !state.pitch; applyRate(); renderSheetControls();
