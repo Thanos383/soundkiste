@@ -1,5 +1,5 @@
 // Offline-Speicher für die App-Dateien. Bei Änderungen VERSION erhöhen.
-const VERSION = 'soundkiste-v6';
+const VERSION = 'soundkiste-v7';
 const FILES = [
   './', 'index.html', 'style.css', 'remux.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -21,7 +21,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
   e.respondWith(
-    fetch(e.request)
+    // 'no-cache': immer beim Server nachfragen, ob es eine neue Version gibt
+    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((res) => {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(e.request, copy));
