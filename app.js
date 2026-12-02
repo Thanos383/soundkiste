@@ -159,6 +159,22 @@ function busy(on, text) {
   if (text) $('busyText').textContent = text;
 }
 
+/* ---------- TikTok-Abspann entfernen ---------- */
+// Beim Speichern hängt TikTok ans Video einen Abspann mit eigenem Jingle an.
+// Deshalb werden die letzten Sekunden jedes Sounds abgeschnitten.
+const OUTRO_SEC = 4;
+async function cutOutro(blob, buf) {
+  if (buf.duration <= OUTRO_SEC + 1) return null; // zu kurz, nichts abschneiden
+  const end = buf.duration - OUTRO_SEC;
+  const frames = Math.floor(end * buf.sampleRate);
+  let cut = null;
+  if (blob.type === 'audio/mp4') {
+    try { cut = Remux.extractAac(await blob.arrayBuffer(), 0, end).blob; } catch (e) { console.warn('AAC-Schnitt ging nicht', e); }
+  }
+  if (!cut) cut = encodeWav(buf, 0, frames);
+  return { blob: cut, peaks: computePeaks(buf, 0, frames), duration: end };
+}
+
 /* ---------- Import ---------- */
 function niceName(file, index) {
   let n = (file.name || '').replace(/\.[^.]+$/, '').trim();
@@ -182,13 +198,13 @@ async function importFiles(files) {
     try {
       const id = uid();
       const name = niceName(file, files.length > 1 ? i : 0);
-      let blob, peaks = null, duration = 0;
+      let blob, peaks = null, duration = 0, orig = null, buf = null;
       try {
         const ab = await file.arrayBuffer();
         // 1. Versuch: Original-Tonspur 1:1 übernehmen (klein, bitgenau)
         try {
           const r = Remux.extractAac(ab);
-          const buf = await decode(await r.blob.arrayBuffer());
+          buf = await decode(await r.blob.arrayBuffer());
           if (!buf.length) throw new Error('leer');
           peaks = computePeaks(buf);
           duration = buf.duration;
@@ -196,7 +212,7 @@ async function importFiles(files) {
         } catch (e) {
           // 2. Versuch: Ton dekodieren und als WAV speichern
           console.warn('Remux ging nicht, nehme WAV', e);
-          const buf = await decode(ab);
+          buf = await decode(ab);
           if (!buf.length) throw new Error('leer');
           peaks = computePeaks(buf);
           duration = buf.duration;
@@ -209,9 +225,17 @@ async function importFiles(files) {
         blob = file.slice(0, file.size, file.type);
         duration = await mediaDuration(blob);
         if (!duration) throw new Error('Datei hat keinen Ton');
+        buf = null;
       }
-      await dbPutFile({ id, blob, orig: null });
-      const meta = { id, name, created: Date.now(), duration, peaks, fav: false, trimmed: false, size: blob.size };
+      if (buf) {
+        const c = await cutOutro(blob, buf);
+        if (c) { orig = blob; blob = c.blob; peaks = c.peaks; duration = c.duration; }
+      }
+      await dbPutFile({ id, blob, orig });
+      const meta = {
+        id, name, created: Date.now(), duration, peaks, fav: false,
+        trimmed: !!orig, outroCut: true, size: blob.size + (orig ? orig.size : 0),
+      };
       await dbPutMeta(meta);
       state.sounds.unshift(meta);
       ok++; lastId = id;
@@ -749,6 +773,32 @@ const isStandalone = () => navigator.standalone === true || matchMedia('(display
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 $('installTip').hidden = !(isIOS && !isStandalone());
 
+// Einmalig: Sounds von vor diesem Update ebenfalls ohne Abspann.
+// Selbst zugeschnittene Sounds bleiben unberührt; das Original bleibt gesichert.
+async function cutOutroOfOldSounds() {
+  const todo = state.sounds.filter((s) => s.outroCut === undefined);
+  let n = 0;
+  for (const s of todo) {
+    try {
+      if (!s.trimmed) {
+        busy(true, 'Abspann wird entfernt …');
+        const f = await dbGetFile(s.id);
+        const buf = await decode(await f.blob.arrayBuffer());
+        const c = await cutOutro(f.blob, buf);
+        if (c) {
+          await dbPutFile({ id: s.id, blob: c.blob, orig: f.blob });
+          Object.assign(s, { peaks: c.peaks, duration: c.duration, trimmed: true, size: c.blob.size + f.blob.size });
+          n++;
+        }
+      }
+    } catch (e) { console.warn('Abspann bei', s.name, e); }
+    s.outroCut = true;
+    await dbPutMeta(s);
+  }
+  busy(false);
+  if (n) toast(`Bei ${n} Sound${n === 1 ? '' : 's'} den TikTok-Abspann entfernt ✓`, 3000);
+}
+
 /* ---------- Start ---------- */
 (async function init() {
   try {
@@ -764,6 +814,7 @@ $('installTip').hidden = !(isIOS && !isStandalone());
     console.error(e);
     toast('Speicher nicht verfügbar. Privates Surfen aus?', 4000);
   }
+  await cutOutroOfOldSounds();
   render();
   let seen = false;
   try { seen = !!localStorage.getItem('soundkiste-guide-seen'); } catch (e) {}
