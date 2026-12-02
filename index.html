@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0c0c12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Soundkiste">
+<title>Soundkiste</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="title-row">
+    <h1>Soundkiste</h1>
+    <span id="count" class="count"></span>
+  </div>
+  <div class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="search" type="search" placeholder="Sounds durchsuchen" autocomplete="off">
+  </div>
+  <div class="chips" role="tablist">
+    <button class="chip active" data-filter="all">Alle</button>
+    <button class="chip" data-filter="fav">★ Favoriten</button>
+  </div>
+</header>
+
+<main>
+  <ul id="list" class="list"></ul>
+
+  <section id="empty" class="empty" hidden>
+    <div class="empty-icon">♪</div>
+    <h2>Noch keine Sounds</h2>
+    <ol>
+      <li>In TikTok beim Video auf <b>Teilen → Video speichern</b> tippen.</li>
+      <li>Hier unten auf <b>+</b> tippen und das Video auswählen.</li>
+      <li>Fertig: Nur der Ton wird gespeichert, genau so wie auf TikTok.</li>
+    </ol>
+    <p class="hint">Speichern gesperrt? Mach eine Bildschirmaufnahme (Mikrofon aus) und wähle die aus.</p>
+  </section>
+</main>
+
+<label class="fab" for="file" aria-label="Sound hinzufügen">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+</label>
+<input id="file" type="file" accept="video/*,audio/*" multiple hidden>
+
+<div id="mini" class="mini" hidden>
+  <canvas id="miniProgress" class="mini-progress"></canvas>
+  <button id="miniOpen" class="mini-info">
+    <span id="miniName" class="mini-name"></span>
+    <span id="miniTime" class="mini-time"></span>
+  </button>
+  <button id="miniPlay" class="icon-btn" aria-label="Abspielen"></button>
+</div>
+
+<div id="backdrop" class="backdrop" hidden></div>
+<section id="sheet" class="sheet" aria-hidden="true">
+  <div class="grip"></div>
+  <div class="sheet-head">
+    <input id="nameInput" class="name-input" maxlength="80" aria-label="Name">
+    <button id="favBtn" class="icon-btn star" aria-label="Favorit"></button>
+  </div>
+
+  <div class="wave-wrap">
+    <canvas id="wave" class="wave"></canvas>
+  </div>
+  <div class="times">
+    <span id="tCur">0:00</span>
+    <span id="tSel" class="sel-info"></span>
+    <span id="tDur">0:00</span>
+  </div>
+
+  <div class="transport">
+    <button id="loopBtn" class="icon-btn toggle" aria-label="Wiederholen">
+      <svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>
+    </button>
+    <button id="back5" class="icon-btn" aria-label="5 Sekunden zurück">
+      <svg viewBox="0 0 24 24"><path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/></svg>
+    </button>
+    <button id="bigPlay" class="big-play" aria-label="Abspielen"></button>
+    <button id="fwd5" class="icon-btn" aria-label="5 Sekunden vor">
+      <svg viewBox="0 0 24 24"><path d="M13 17l5-5-5-5"/><path d="M6 17l5-5-5-5"/></svg>
+    </button>
+    <button id="pitchBtn" class="icon-btn toggle text" aria-label="Tonhöhe mitziehen">♪↑</button>
+  </div>
+
+  <div class="speed">
+    <span class="label">Tempo</span>
+    <button class="chip small" data-rate="0.8">0.8×</button>
+    <button class="chip small active" data-rate="1">1×</button>
+    <button class="chip small" data-rate="1.15">1.15×</button>
+    <button class="chip small" data-rate="1.3">1.3×</button>
+    <button class="chip small" data-rate="1.5">1.5×</button>
+  </div>
+
+  <div id="trimBar" class="trim-bar" hidden>
+    <span>Ausschnitt gewählt</span>
+    <button id="trimReset" class="btn ghost">Abbrechen</button>
+    <button id="trimApply" class="btn accent">Zuschneiden</button>
+  </div>
+
+  <div class="actions">
+    <button id="shareBtn" class="btn">
+      <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+      Teilen / Sichern
+    </button>
+    <button id="restoreBtn" class="btn" hidden>Original zurück</button>
+    <button id="deleteBtn" class="btn danger">Löschen</button>
+  </div>
+  <p class="sheet-hint">Tipp: Ziehe die Griffe an der Wellenform, um nur einen Teil zu behalten.</p>
+</section>
+
+<div id="busy" class="busy" hidden>
+  <div class="spinner"></div>
+  <p id="busyText">Sound wird gespeichert …</p>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<audio id="audio" preload="auto" playsinline></audio>
+<script src="app.js"></script>
+</body>
+</html>
