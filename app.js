@@ -163,6 +163,7 @@ function busy(on, text) {
 // Beim Speichern hängt TikTok ans Video einen Abspann mit eigenem Jingle an.
 // Deshalb werden die letzten Sekunden jedes Sounds abgeschnitten.
 const OUTRO_SEC = 4;
+const APP_VERSION = 6;
 async function cutOutro(blob, buf) {
   if (buf.duration <= OUTRO_SEC + 1) return null; // zu kurz, nichts abschneiden
   const end = buf.duration - OUTRO_SEC;
@@ -772,6 +773,7 @@ $('file').addEventListener('click', closeGuide);
 const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 $('installTip').hidden = !(isIOS && !isStandalone());
+$('version').textContent = `Version ${APP_VERSION} · schneidet ${OUTRO_SEC} s am Ende ab`;
 
 // Einmalig: Sounds von vor diesem Update ebenfalls ohne Abspann.
 // Selbst zugeschnittene Sounds bleiben unberührt; das Original bleibt gesichert.
