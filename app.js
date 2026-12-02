@@ -231,19 +231,28 @@ $('file').addEventListener('change', (e) => {
 });
 
 /* ---------- Liste ---------- */
-function miniWave(peaks) {
-  const n = 40, w = 160, h = 20, bw = w / n;
-  let rects = '';
-  for (let i = 0; i < n; i++) {
-    const p = peaks ? peaks[Math.floor((i / n) * peaks.length)] : 0.3;
-    const bh = Math.max(2, p * h);
-    rects += `<rect x="${(i * bw).toFixed(1)}" y="${((h - bh) / 2).toFixed(1)}" width="${(bw * 0.6).toFixed(1)}" height="${bh.toFixed(1)}" rx="1"/>`;
-  }
-  return `<svg class="item-wave" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${rects}</svg>`;
+const PALETTE = [
+  ['#ff5b3a', '#ffb340'], ['#7c5cff', '#ff6ec7'], ['#00b4d8', '#7cf29c'], ['#ff3d77', '#ff9e5e'],
+  ['#3d7bff', '#46e0ff'], ['#f7b500', '#ff6b3d'], ['#b44dff', '#5cc8ff'], ['#16c79a', '#d4f55a'],
+];
+function artStyle(s) {
+  let h = 0;
+  for (const c of s.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const [a, b] = PALETTE[h % PALETTE.length];
+  return `--g1:${a};--g2:${b}`;
 }
+const EQ = '<span class="eq"><i></i><i></i><i></i><i></i></span>';
+function setArt(el, s, playing) {
+  el.setAttribute('style', artStyle(s));
+  el.classList.toggle('playing', !!playing);
+  if (!el.firstChild) el.innerHTML = EQ;
+}
+const STAR = '<svg class="fav" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+const MORE = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 function esc(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+const fmtDate = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
 function render() {
   const q = state.query.trim().toLowerCase();
   const list = state.sounds.filter((s) =>
@@ -251,21 +260,24 @@ function render() {
   const playing = !audio.paused;
   $('list').innerHTML = list.map((s) => {
     const cur = s.id === state.currentId;
-    return `<li class="item${cur ? ' playing' : ''}" data-id="${s.id}">
-      <button class="item-play" data-act="play" aria-label="${cur && playing ? 'Pause' : 'Abspielen'}">${cur && playing ? ICON_PAUSE : ICON_PLAY}</button>
-      <div class="item-main" data-act="open">
+    return `<li class="item${cur ? ' current' : ''}" data-id="${s.id}" data-act="play">
+      <span class="art${cur && playing ? ' playing' : ''}" style="${artStyle(s)}">${EQ}</span>
+      <div class="item-main">
         <div class="item-name">${esc(s.name)}</div>
-        <div class="item-meta">${miniWave(s.peaks)}<span>${fmt(s.duration)}</span></div>
+        <div class="item-meta">${s.fav ? STAR : ''}<span>${fmt(s.duration)} · ${fmtDate(s.created)}</span></div>
       </div>
-      <button class="item-star${s.fav ? ' on' : ''}" data-act="fav" aria-label="Favorit">${s.fav ? '★' : '☆'}</button>
+      <button class="item-more" data-act="open" aria-label="Details">${MORE}</button>
     </li>`;
   }).join('');
   const total = state.sounds.length;
   const bytes = state.sounds.reduce((a, s) => a + (s.size || 0), 0);
-  $('count').textContent = total ? `${total} Sound${total === 1 ? '' : 's'} · ${fmtSize(bytes)}` : '';
+  $('count').textContent = total
+    ? `${total} Sound${total === 1 ? '' : 's'} · ${fmtSize(bytes)}`
+    : 'Deine Sounds, genau wie auf TikTok';
   $('empty').hidden = total > 0;
+  $('tools').hidden = total === 0;
   if (total && !list.length) {
-    $('list').innerHTML = `<li class="empty"><p>${state.filter === 'fav' ? 'Noch keine Favoriten. Tippe auf ☆ bei einem Sound.' : 'Nichts gefunden.'}</p></li>`;
+    $('list').innerHTML = `<li class="list-msg">${state.filter === 'fav' ? 'Noch keine Favoriten.<br>Öffne einen Sound und tippe auf den Stern.' : 'Nichts gefunden.'}</li>`;
   }
   renderMini();
 }
@@ -275,13 +287,12 @@ $('list').addEventListener('click', (e) => {
   const li = e.target.closest('.item');
   if (!el || !li) return;
   const id = li.dataset.id;
-  if (el.dataset.act === 'play') togglePlay(id);
-  else if (el.dataset.act === 'open') openSheet(id);
-  else if (el.dataset.act === 'fav') toggleFav(id);
+  if (el.dataset.act === 'open') openSheet(id);
+  else togglePlay(id);
 });
 $('search').addEventListener('input', (e) => { state.query = e.target.value; render(); });
-document.querySelectorAll('.chips .chip').forEach((c) => c.addEventListener('click', () => {
-  document.querySelectorAll('.chips .chip').forEach((x) => x.classList.toggle('active', x === c));
+document.querySelectorAll('.tools .seg').forEach((c) => c.addEventListener('click', () => {
+  document.querySelectorAll('.tools .seg').forEach((x) => x.classList.toggle('active', x === c));
   state.filter = c.dataset.filter;
   render();
 }));
@@ -369,21 +380,15 @@ function renderMini() {
   $('mini').hidden = !s;
   if (!s) return;
   $('miniName').textContent = s.name;
+  setArt($('miniArt'), s, !audio.paused);
   $('miniPlay').innerHTML = audio.paused ? ICON_PLAY : ICON_PAUSE;
-  $('miniPlay').classList.add('fill');
   drawMini();
 }
 function drawMini() {
   const s = byId(state.currentId);
   if (!s) return;
-  const c = $('miniProgress');
-  const w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio || 1;
-  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
   const dur = audio.duration || s.duration || 1;
-  g.fillStyle = '#ff5a36';
-  g.fillRect(0, 0, (audio.currentTime / dur) * c.width, c.height);
+  $('miniFill').style.width = Math.min(100, (audio.currentTime / dur) * 100) + '%';
   $('miniTime').textContent = `${fmt(audio.currentTime)} / ${fmt(dur)}`;
 }
 $('miniPlay').addEventListener('click', () => togglePlay());
@@ -415,17 +420,18 @@ function renderSheetHead() {
   const s = byId(state.sheetId);
   if (!s) return;
   if (document.activeElement !== $('nameInput')) $('nameInput').value = s.name;
-  $('favBtn').textContent = s.fav ? '★' : '☆';
   $('favBtn').classList.toggle('on', s.fav);
+  setArt($('sheetArt'), s, s.id === state.currentId && !audio.paused);
   $('restoreBtn').hidden = !s.trimmed;
   $('tDur').textContent = fmt(s.duration);
 }
 function renderSheetControls() {
   const playingHere = state.sheetId && state.sheetId === state.currentId && !audio.paused;
   $('bigPlay').innerHTML = playingHere ? ICON_PAUSE : ICON_PLAY;
+  if (state.sheetId) $('sheetArt').classList.toggle('playing', !!playingHere);
   $('loopBtn').classList.toggle('on', state.loop);
   $('pitchBtn').classList.toggle('on', state.pitch);
-  document.querySelectorAll('.speed .chip').forEach((c) =>
+  document.querySelectorAll('.speed .seg').forEach((c) =>
     c.classList.toggle('active', parseFloat(c.dataset.rate) === state.rate));
   const s = byId(state.sheetId);
   const selActive = !!(state.sel && s);
@@ -440,7 +446,7 @@ $('pitchBtn').addEventListener('click', () => {
   state.pitch = !state.pitch; applyRate(); renderSheetControls();
   toast(state.pitch ? 'Sped-up-Effekt: Tonhöhe geht mit' : 'Tonhöhe bleibt gleich', 1600);
 });
-document.querySelectorAll('.speed .chip').forEach((c) => c.addEventListener('click', () => {
+document.querySelectorAll('.speed .seg').forEach((c) => c.addEventListener('click', () => {
   state.rate = parseFloat(c.dataset.rate); applyRate(); renderSheetControls();
 }));
 $('back5').addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 5); drawAll(); });
@@ -517,7 +523,7 @@ function drawWave() {
     const p = peaks[Math.floor((i / n) * peaks.length)];
     const bh = Math.max(2, p * (h - 16));
     const inSel = t >= sel.start && t <= sel.end;
-    g.fillStyle = !inSel ? '#2a2a36' : t <= pos ? '#ff5a36' : '#6b6b7d';
+    g.fillStyle = !inSel ? '#24242c' : t <= pos ? '#ff5b3a' : '#5d5d6b';
     g.fillRect(pad + i * bw + bw * 0.2, (h - bh) / 2, Math.max(1, bw * 0.6), bh);
   }
   // Abspielposition
@@ -526,7 +532,7 @@ function drawWave() {
   // Griffe
   if (state.sel) {
     for (const t of [sel.start, sel.end]) {
-      g.fillStyle = '#ffb23f';
+      g.fillStyle = '#ffb340';
       g.fillRect(x(t) - 1.5, 0, 3, h);
       g.beginPath();
       g.roundRect ? g.roundRect(x(t) - 7, h / 2 - 14, 14, 28, 5) : g.rect(x(t) - 7, h / 2 - 14, 14, 28);
@@ -534,7 +540,7 @@ function drawWave() {
     }
   } else {
     // dezente Griffe an den Rändern als Hinweis
-    g.fillStyle = 'rgba(255,178,63,.55)';
+    g.fillStyle = 'rgba(255,179,64,.5)';
     for (const t of [0, dur]) {
       g.beginPath();
       g.roundRect ? g.roundRect(x(t) - 5, h / 2 - 11, 10, 22, 4) : g.rect(x(t) - 5, h / 2 - 11, 10, 22);
@@ -677,6 +683,28 @@ async function reloadCurrent(id) {
 
 addEventListener('resize', () => drawAll());
 
+/* ---------- Anleitung ---------- */
+function openGuide(anchor) {
+  $('guide').classList.add('open');
+  $('guide').setAttribute('aria-hidden', 'false');
+  $('guide').scrollTop = 0;
+  if (anchor) requestAnimationFrame(() => $(anchor).scrollIntoView({ block: 'start' }));
+  try { localStorage.setItem('soundkiste-guide-seen', '1'); } catch (e) {}
+}
+function closeGuide() {
+  $('guide').classList.remove('open');
+  $('guide').setAttribute('aria-hidden', 'true');
+}
+$('helpBtn').addEventListener('click', () => openGuide());
+$('emptyHelp').addEventListener('click', () => openGuide());
+$('guideClose').addEventListener('click', closeGuide);
+$('installTip').addEventListener('click', () => openGuide());
+$('file').addEventListener('click', closeGuide);
+
+const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('installTip').hidden = !(isIOS && !isStandalone());
+
 /* ---------- Start ---------- */
 (async function init() {
   try {
@@ -693,6 +721,9 @@ addEventListener('resize', () => drawAll());
     toast('Speicher nicht verfügbar. Privates Surfen aus?', 4000);
   }
   render();
+  let seen = false;
+  try { seen = !!localStorage.getItem('soundkiste-guide-seen'); } catch (e) {}
+  if (!seen && !state.sounds.length) openGuide();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0c0c12">
+<meta name="theme-color" content="#09090d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,106 +16,233 @@
 </head>
 <body>
 
+<!-- ============ Hauptansicht ============ -->
 <header class="top">
   <div class="title-row">
-    <h1>Soundkiste</h1>
-    <span id="count" class="count"></span>
+    <div>
+      <h1>Soundkiste</h1>
+      <p id="count" class="count">Deine Sounds, genau wie auf TikTok</p>
+    </div>
+    <div class="head-btns">
+      <button id="helpBtn" class="round-btn" aria-label="Anleitung">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>
+      </button>
+      <label for="file" class="round-btn accent" aria-label="Sound hinzufügen">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </label>
+    </div>
   </div>
-  <div class="search">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-    <input id="search" type="search" placeholder="Sounds durchsuchen" autocomplete="off">
-  </div>
-  <div class="chips" role="tablist">
-    <button class="chip active" data-filter="all">Alle</button>
-    <button class="chip" data-filter="fav">★ Favoriten</button>
+
+  <div id="tools" class="tools" hidden>
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="search" type="search" placeholder="Suchen" autocomplete="off">
+    </div>
+    <div class="segmented" role="tablist">
+      <button class="seg active" data-filter="all">Alle</button>
+      <button class="seg" data-filter="fav">Favoriten</button>
+    </div>
   </div>
 </header>
 
 <main>
+  <button id="installTip" class="install-tip" hidden>
+    <span class="tip-icon">
+      <svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="M12 8v6M9 11h6"/></svg>
+    </span>
+    <span class="tip-text"><b>Zum Home-Bildschirm hinzufügen</b><br>Nur so bleiben deine Sounds sicher gespeichert.</span>
+    <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+  </button>
+
   <ul id="list" class="list"></ul>
 
   <section id="empty" class="empty" hidden>
-    <div class="empty-icon">♪</div>
+    <div class="empty-art">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
     <h2>Noch keine Sounds</h2>
-    <ol>
-      <li>In TikTok beim Video auf <b>Teilen → Video speichern</b> tippen.</li>
-      <li>Hier unten auf <b>+</b> tippen und das Video auswählen.</li>
-      <li>Fertig: Nur der Ton wird gespeichert, genau so wie auf TikTok.</li>
-      <li>Das Video in Fotos kannst du danach löschen (auch unter „Zuletzt gelöscht“).</li>
-    </ol>
-    <p class="hint">Speichern gesperrt? Mach eine Bildschirmaufnahme (Mikrofon aus) und wähle die aus.</p>
+    <p>Speichere ein TikTok-Video und füge es hier hinzu.<br>Die Soundkiste behält nur den Ton.</p>
+    <label for="file" class="btn primary wide">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      Ersten Sound hinzufügen
+    </label>
+    <button id="emptyHelp" class="btn link">So funktioniert's</button>
   </section>
 </main>
 
-<label class="fab" for="file" aria-label="Sound hinzufügen">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-</label>
 <input id="file" type="file" accept="video/*,audio/*" multiple hidden>
 
+<!-- ============ Mini-Player ============ -->
 <div id="mini" class="mini" hidden>
-  <canvas id="miniProgress" class="mini-progress"></canvas>
+  <div class="mini-bar"><div id="miniFill" class="mini-fill"></div></div>
   <button id="miniOpen" class="mini-info">
-    <span id="miniName" class="mini-name"></span>
-    <span id="miniTime" class="mini-time"></span>
+    <span id="miniArt" class="art small"></span>
+    <span class="mini-text">
+      <span id="miniName" class="mini-name"></span>
+      <span id="miniTime" class="mini-time"></span>
+    </span>
   </button>
-  <button id="miniPlay" class="icon-btn" aria-label="Abspielen"></button>
+  <button id="miniPlay" class="play-btn" aria-label="Abspielen"></button>
 </div>
 
+<!-- ============ Detail-Blatt ============ -->
 <div id="backdrop" class="backdrop" hidden></div>
 <section id="sheet" class="sheet" aria-hidden="true">
   <div class="grip"></div>
   <div class="sheet-head">
+    <span id="sheetArt" class="art"></span>
     <input id="nameInput" class="name-input" maxlength="80" aria-label="Name">
-    <button id="favBtn" class="icon-btn star" aria-label="Favorit"></button>
+    <button id="favBtn" class="round-btn ghost" aria-label="Favorit">
+      <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg>
+    </button>
   </div>
 
-  <div class="wave-wrap">
+  <div class="wave-card">
     <canvas id="wave" class="wave"></canvas>
-  </div>
-  <div class="times">
-    <span id="tCur">0:00</span>
-    <span id="tSel" class="sel-info"></span>
-    <span id="tDur">0:00</span>
+    <div class="times">
+      <span id="tCur">0:00</span>
+      <span id="tSel" class="sel-info"></span>
+      <span id="tDur">0:00</span>
+    </div>
   </div>
 
   <div class="transport">
-    <button id="loopBtn" class="icon-btn toggle" aria-label="Wiederholen">
-      <svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>
+    <button id="loopBtn" class="round-btn ghost toggle" aria-label="Wiederholen">
+      <svg viewBox="0 0 24 24"><path d="M17 2.5l3 3-3 3"/><path d="M4 11.5v-1a5 5 0 0 1 5-5h11"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 12.5v1a5 5 0 0 1-5 5H4"/></svg>
     </button>
-    <button id="back5" class="icon-btn" aria-label="5 Sekunden zurück">
-      <svg viewBox="0 0 24 24"><path d="M11 17l-5-5 5-5"/><path d="M18 17l-5-5 5-5"/></svg>
+    <button id="back5" class="round-btn ghost" aria-label="5 Sekunden zurück">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4.5h4.5"/><text x="12" y="15.3" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none">5</text></svg>
     </button>
-    <button id="bigPlay" class="big-play" aria-label="Abspielen"></button>
-    <button id="fwd5" class="icon-btn" aria-label="5 Sekunden vor">
-      <svg viewBox="0 0 24 24"><path d="M13 17l5-5-5-5"/><path d="M6 17l5-5-5-5"/></svg>
+    <button id="bigPlay" class="play-btn big" aria-label="Abspielen"></button>
+    <button id="fwd5" class="round-btn ghost" aria-label="5 Sekunden vor">
+      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v4.5h-4.5"/><text x="12" y="15.3" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none">5</text></svg>
     </button>
-    <button id="pitchBtn" class="icon-btn toggle text" aria-label="Tonhöhe mitziehen">♪↑</button>
+    <button id="pitchBtn" class="round-btn ghost toggle" aria-label="Sped-up-Effekt">
+      <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+    </button>
   </div>
 
   <div class="speed">
     <span class="label">Tempo</span>
-    <button class="chip small" data-rate="0.8">0.8×</button>
-    <button class="chip small active" data-rate="1">1×</button>
-    <button class="chip small" data-rate="1.15">1.15×</button>
-    <button class="chip small" data-rate="1.3">1.3×</button>
-    <button class="chip small" data-rate="1.5">1.5×</button>
+    <div class="segmented small">
+      <button class="seg" data-rate="0.8">0.8×</button>
+      <button class="seg active" data-rate="1">1×</button>
+      <button class="seg" data-rate="1.15">1.15×</button>
+      <button class="seg" data-rate="1.3">1.3×</button>
+      <button class="seg" data-rate="1.5">1.5×</button>
+    </div>
   </div>
 
   <div id="trimBar" class="trim-bar" hidden>
-    <span>Ausschnitt gewählt</span>
-    <button id="trimReset" class="btn ghost">Abbrechen</button>
-    <button id="trimApply" class="btn accent">Zuschneiden</button>
+    <span>Nur den markierten Teil behalten?</span>
+    <button id="trimReset" class="btn small ghost">Nein</button>
+    <button id="trimApply" class="btn small primary">Zuschneiden</button>
   </div>
 
   <div class="actions">
     <button id="shareBtn" class="btn">
-      <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
-      Teilen / Sichern
+      <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6"/></svg>
+      Teilen
     </button>
-    <button id="restoreBtn" class="btn" hidden>Original zurück</button>
-    <button id="deleteBtn" class="btn danger">Löschen</button>
+    <button id="restoreBtn" class="btn" hidden>
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4.5h4.5"/></svg>
+      Original
+    </button>
+    <button id="deleteBtn" class="btn danger">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 13h9l1-13"/></svg>
+      Löschen
+    </button>
   </div>
-  <p class="sheet-hint">Tipp: Ziehe die Griffe an der Wellenform, um nur einen Teil zu behalten.</p>
+  <p class="sheet-hint">Ziehe die Griffe an der Wellenform, um nur einen Teil zu behalten.</p>
+</section>
+
+<!-- ============ Anleitung ============ -->
+<section id="guide" class="guide" aria-hidden="true">
+  <header class="guide-head">
+    <button id="guideClose" class="round-btn ghost" aria-label="Schließen">
+      <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <h2>Anleitung</h2>
+    <span class="spacer"></span>
+  </header>
+
+  <div class="guide-body">
+    <div class="guide-hero">
+      <div class="empty-art small"><span></span><span></span><span></span><span></span><span></span></div>
+      <p>In drei Schritten speicherst du jeden Sound, genau so wie er auf TikTok klingt: mit Speed-up, Hall und allem.</p>
+    </div>
+
+    <h3 id="g-install">Einmalig: App einrichten</h3>
+    <ol class="steps">
+      <li>
+        <span class="num">1</span>
+        <div><b>Link in Safari öffnen</b><p>Nur Safari kann Apps zum Home-Bildschirm hinzufügen.</p></div>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <div><b>Auf <span class="kbd"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6"/></svg>Teilen</span> tippen</b><p>Unten in der Leiste von Safari.</p></div>
+      </li>
+      <li>
+        <span class="num">3</span>
+        <div><b>„Zum Home-Bildschirm“ wählen</b><p>Etwas nach unten scrollen, dann auf „Hinzufügen“. Öffne die Soundkiste ab jetzt immer über das neue Symbol.</p></div>
+      </li>
+    </ol>
+
+    <h3>Sound speichern</h3>
+    <ol class="steps">
+      <li>
+        <span class="num">1</span>
+        <div><b>In TikTok auf <span class="kbd">Teilen</span> tippen</b><p>Der Pfeil rechts am Video.</p></div>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <div><b><span class="kbd"><svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>Video speichern</span> wählen</b><p>Das Video landet in deiner Fotos-App.</p></div>
+      </li>
+      <li>
+        <span class="num">3</span>
+        <div><b>Hier auf <span class="kbd accent"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span> tippen</b><p>„Fotomediathek“ wählen und das Video antippen. Fertig: Der Ton ist gespeichert.</p></div>
+      </li>
+    </ol>
+    <div class="note">
+      <b>Speichern gesperrt?</b> Manche Creator erlauben keinen Download. Dann eine <b>Bildschirmaufnahme</b> machen (im Kontrollzentrum, Mikrofon aus) und die auswählen.
+    </div>
+
+    <h3>Speicher sparen</h3>
+    <ol class="steps">
+      <li>
+        <span class="num">1</span>
+        <div><b>Video in Fotos löschen</b><p>Die Soundkiste braucht es nicht mehr. Sie behält nur den Ton, etwa 0,5 MB pro 30 Sekunden.</p></div>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <div><b>„Zuletzt gelöscht“ leeren</b><p>Fotos → Alben → ganz unten. Sonst liegt das Video dort noch 30 Tage.</p></div>
+      </li>
+    </ol>
+    <details class="more">
+      <summary>Schneller: Video per Kurzbefehl löschen</summary>
+      <ol>
+        <li>App <b>Kurzbefehle</b> öffnen, auf <b>+</b> tippen.</li>
+        <li>Aktion <b>„Letzte Videos abrufen“</b> hinzufügen, Anzahl auf <b>1</b>.</li>
+        <li>Aktion <b>„Fotos löschen“</b> hinzufügen.</li>
+        <li>Name: „TikTok-Video löschen“.</li>
+        <li>Einstellungen → Bedienungshilfen → Tippen → <b>Auf Rückseite tippen</b> → Doppeltippen → Kurzbefehl wählen.</li>
+      </ol>
+      <p>Danach reicht zweimal auf die Handyrückseite tippen, und das letzte Video ist weg.</p>
+    </details>
+
+    <h3>Gut zu wissen</h3>
+    <ul class="tips">
+      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M6 4v16M18 4v16"/><path d="M6 12h12"/></svg></span><div><b>Zuschneiden</b><p>Im Sound die gelben Griffe an der Wellenform ziehen. Das Original bleibt gesichert.</p></div></li>
+      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><div><b>Sped-up</b><p>Tempo wählen und das Noten-Symbol antippen: Dann wird der Song auch höher.</p></div></li>
+      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6"/></svg></span><div><b>Sichern</b><p>Mit „Teilen“ legst du einen Sound als Datei in der Dateien-App ab. Gut als Backup.</p></div></li>
+      <li><span class="tip-ico"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><div><b>Privat</b><p>Deine Sounds liegen nur auf deinem iPhone. Niemand sonst sieht sie.</p></div></li>
+    </ul>
+
+    <label for="file" class="btn primary wide">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      Jetzt Sound hinzufügen
+    </label>
+  </div>
 </section>
 
 <div id="busy" class="busy" hidden>
