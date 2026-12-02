@@ -1,7 +1,7 @@
 'use strict';
 
 /* =========================================================
-   Soundkiste – speichert die Tonspur von Videos (z. B. aus
+   SoundVault (früher Soundkiste) – speichert die Tonspur von Videos (z. B. aus
    TikTok) lokal auf dem Gerät. Kein Server, alles im Browser.
    ========================================================= */
 
@@ -163,7 +163,7 @@ function busy(on, text) {
 // Beim Speichern hängt TikTok ans Video einen Abspann mit eigenem Jingle an.
 // Deshalb werden die letzten Sekunden jedes Sounds abgeschnitten.
 const OUTRO_SEC = 4;
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 async function cutOutro(blob, buf) {
   if (buf.duration <= OUTRO_SEC + 1) return null; // zu kurz, nichts abschneiden
   const end = buf.duration - OUTRO_SEC;
@@ -347,7 +347,7 @@ async function load(id) {
   const s = byId(id);
   if ('mediaSession' in navigator && s) {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: s.name, artist: 'Soundkiste',
+      title: s.name, artist: 'SoundVault',
       artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
     });
   }

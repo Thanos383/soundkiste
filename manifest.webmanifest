@@ -1,6 +1,6 @@
 {
-  "name": "Soundkiste",
-  "short_name": "Soundkiste",
+  "name": "SoundVault",
+  "short_name": "SoundVault",
   "description": "Speichert die Tonspur deiner Lieblingsvideos auf deinem Handy.",
   "lang": "de",
   "start_url": "./",
